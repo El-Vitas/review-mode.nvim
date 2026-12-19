@@ -16,12 +16,26 @@ end
 --- Clears the root cache (in case the repo/worktree layout changes).
 function M.clear_root_cache() _root_by_cwd = {} end
 
+--- Git folder of the repo at `root`. In a worktree or a submodule `.git` is a file that
+--- points to it.
+--- @param root string
+--- @return string
+function M.git_dir(root)
+  local dot_git = root .. "/.git"
+  local stat = vim.uv.fs_stat(dot_git)
+  if not (stat and stat.type == "file") then return dot_git end
+  local target = (vim.fn.readfile(dot_git, "", 1)[1] or ""):match("^gitdir: (.+)$")
+  if not target then return dot_git end
+  if target:sub(1, 1) ~= "/" then target = root .. "/" .. target end
+  return vim.fs.normalize(target)
+end
+
 --- Path of the comments.json of repo `root` (default: the cwd's).
 --- @param root string|nil
 function M.path(root)
   root = root or M.root_fn()
   if not root then return nil end
-  return root .. "/.git/review.nvim/comments.json"
+  return M.git_dir(root) .. "/review.nvim/comments.json"
 end
 
 local function empty() return { version = 1, comments = {} } end
@@ -75,7 +89,7 @@ end
 local function base_path()
   local root = M.root_fn()
   if not root then return nil end
-  return root .. "/.git/review.nvim/base"
+  return M.git_dir(root) .. "/review.nvim/base"
 end
 
 function M.save_base(ref, label)

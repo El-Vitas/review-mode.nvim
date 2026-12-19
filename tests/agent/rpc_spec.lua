@@ -45,6 +45,12 @@ describe("features.agent.rpc", function()
     assert.are.equal("agent", state.by_id(id).author)
   end)
 
+  it("add() records the text of the anchor line from the file on disk", function()
+    vim.fn.writefile({ "alpha", "beta" }, root .. "/c.ts")
+    local id = rpc.add(core, { path = "c.ts", lnum = 2, text = "on beta" })
+    assert.are.equal("beta", state.by_id(id).anchor_text)
+  end)
+
   it("add() with invalid JSON returns ''", function()
     assert.are.equal("", rpc.add(core, "{ broken"))
   end)
