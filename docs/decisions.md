@@ -355,6 +355,34 @@ again: 272–708 ms.
 Tests: `tests/core/git_spec.lua` (fingerprint, focus without changes, `git mv` and commit
 done outside, computation reused).
 
+### B23 — Comments could not be saved in a git worktree
+`store.path()` built `<root>/.git/review.nvim`, and in a worktree `.git` is a file, so the save
+failed with `E739`. `store.git_dir` follows the `gitdir:` pointer, without a subprocess. Each
+worktree keeps its own comments, which matches its own branch and paths. `repo_stamp` uses the same
+function. Tests: `tests/core/merge_spec.lua`.
+
+### B24 — A second Neovim on the same repo erased comments
+Each instance held its own list and wrote all of it, so the last save won. `persist()` now does a
+three-way merge by id (`core/merge.lua`): what this instance last read or wrote, what it holds and
+what is on disk. A removal stays removed and, when both edited the same comment, the one saving wins.
+`refresh()` picks up the others' comments on `FocusGained`. There is no file lock: two saves within
+the same few milliseconds can still lose one. Tests: `tests/core/merge_spec.lua`.
+
+### B25 — The split kept showing the previous base
+The pair is reused while the file is the same, so picking another base (or a commit made outside)
+left the old content in the HEAD column. `split.discard_stale` compares it against the base on
+`base:changed` and `FocusGained` and drops the pair only when it differs. Tests:
+`tests/e2e/split_windows.lua` (W21-W22).
+
+### B26 — Long comments cut in the middle of a character
+The badge and the base picker cut by byte, which split "ñ" and accented letters. `core/text.lua`
+cuts by character. Tests: `tests/core/text_spec.lua`.
+
+### B27 — Comments added by an agent did not follow their line
+`rpc.add` did not store `anchor_text`, so a comment on a closed file stayed on the old line number
+and was never marked stale (D22). It is read from the buffer or from disk when the comment is added.
+Tests: `tests/agent/rpc_spec.lua`.
+
 ### D27 — Inline view with debounce in insert
 `inline.render` recomputes the diff of the whole buffer: 40 ms per keystroke with 10,000
 heavily changed lines. On `TextChangedI` it is batched with a single 80 ms timer;
