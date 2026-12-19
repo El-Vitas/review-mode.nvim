@@ -266,6 +266,20 @@ local function create_pane(main_win)
   return { left_win = left_win, buf = scratch, main_win = main_win, saved = saved }
 end
 
+--- Drops the pair when its left column no longer matches the base (another base was picked,
+--- or HEAD moved outside Neovim), so the next sync builds it again.
+function M.discard_stale(core)
+  local s, main = M._session, M.main_win()
+  if not (s and main) then return end
+  local buf = vim.api.nvim_win_get_buf(main)
+  if core.git.rel_path(buf) == s.rel then
+    local head = core.git.head_content(s.rel, core.git.root(buf))
+    if head and same_lines(head, s.head) then return end
+  end
+  if vim.api.nvim_get_current_win() == s.left_win then vim.api.nvim_set_current_win(main) end
+  M.teardown()
+end
+
 --- Handles the manual close of one of the split windows: if the HEAD
 --- panel or the editing window is closed, removes the diff from the remaining one and cleans up the
 --- session (so no column is left stuck in diff mode). Closes done by
