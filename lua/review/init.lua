@@ -33,6 +33,7 @@ function M.setup(opts)
     callback = function()
       core.git.clear_cache()
       core.git.prefetch_renames()
+      core.state.refresh()
     end,
   })
   -- The startup precomputation is launched by the base feature, after restoring.

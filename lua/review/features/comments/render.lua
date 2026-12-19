@@ -1,4 +1,9 @@
+local text_util = require("review.core.text")
+
 local M = {}
+
+-- Longest comment text shown in a badge; the rest is read in the peek card.
+local BADGE_CHARS = 99
 
 -- Global visibility of comments (shown/hidden toggle). When it is
 -- true, `render` clears and paints nothing.
@@ -39,8 +44,7 @@ function M.render(core, bufnr)
     -- Compact one-line badge (collapses line breaks). Short on purpose: the full
     -- text is read in the floating peek (<leader>rp), instead of dragging a long
     -- strip at the end of the line.
-    text = text:gsub("[\r\n]+", " ")
-    if #text > 100 then text = text:sub(1, 98) .. "…" end
+    text = text_util.truncate((text:gsub("[\r\n]+", " ")), BADGE_CHARS)
 
     local resolved = c.resolved
     local is_agent = c.author and c.author ~= "user"
@@ -132,8 +136,7 @@ function M.render_file_comments(core, bufnr, rel)
     { { "▏ ", "ReviewCommentBadgeEdge" }, { "⧉ file comments ", "ReviewCommentBadge" }, { "▕", "ReviewCommentBadgeEdge" } },
   }
   for _, c in ipairs(files) do
-    local text = (c.text or ""):gsub("[\r\n]+", " ")
-    if #text > 100 then text = text:sub(1, 98) .. "…" end
+    local text = text_util.truncate(((c.text or ""):gsub("[\r\n]+", " ")), BADGE_CHARS)
     local resolved = c.resolved
     local is_agent = c.author and c.author ~= "user"
     local badge_hl, edge_hl, icon

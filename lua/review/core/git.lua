@@ -137,24 +137,16 @@ local rename_source = M.rename_source
 -- etc.). A directory's root is stable, so we cache it: string =
 -- root found, false = that dir is not in a repo (use the cwd fallback).
 local root_cache = {}
--- .git folder of each root (in a worktree it is not `<root>/.git`).
-local gitdir_cache = {}
 
---- Cheap fingerprint of the repo state, without spawning processes after the
---- first time: mtime and size of the index, of HEAD and of HEAD's reflog. A `git mv`
+--- Cheap fingerprint of the repo state, without spawning processes: mtime and
+--- size of the index, of HEAD and of HEAD's reflog. A `git mv`
 --- rewrites the index; a commit, a checkout or a reset adds a line to the
 --- reflog. Editing files touches none of that, and it does not change renames either (a
 --- rename without `git add` is not a rename for git).
 --- @param root string
 --- @return string
 function M.repo_stamp(root)
-  local dir = gitdir_cache[root]
-  if dir == nil then
-    local out = vim.fn.systemlist({ "git", "-C", root, "rev-parse", "--absolute-git-dir" })
-    dir = (vim.v.shell_error == 0 and out[1]) or false
-    gitdir_cache[root] = dir
-  end
-  if not dir then return "" end
+  local dir = store.git_dir(root)
   local function mt(p)
     local st = vim.uv.fs_stat(p)
     return st and (st.mtime.sec .. "." .. st.mtime.nsec .. ":" .. st.size) or "-"
@@ -167,7 +159,6 @@ end
 --- discarded: `rename_source` recomputes them only if `repo_stamp` changed.
 function M.clear_cache()
   root_cache = {}
-  gitdir_cache = {}
 end
 
 --- Repo root. If `bufnr` is passed, it resolves it from the DIRECTORY OF THE
