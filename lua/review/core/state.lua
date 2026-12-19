@@ -1,11 +1,19 @@
 local store = require("review.core.store")
 local events = require("review.core.events")
+local merge = require("review.core.merge")
 
 local M = {}
 local list = {}
 -- Repo that `list` belongs to: set on load and where it gets saved. The cwd
 -- can change (`:cd`) and saving to the cwd's repo mixed up projects.
 local root
+-- What this instance last read or wrote: the base of the merge with other instances.
+local synced = {}
+
+local function load_from(repo)
+  list = store.load(repo).comments
+  synced = merge.snapshot(list)
+end
 
 -- Unique id: seconds + monotonic counter + 3 random bytes from the system.
 -- `vim.uv.random` does not touch the global `math.random` generator, which is
@@ -19,7 +27,7 @@ local function uuid()
   return string.format("%x-%x-%x", os.time(), _counter, r)
 end
 
-function M._reset() list = {}; root = nil end
+function M._reset() list = {}; root = nil; synced = {} end
 function M.all() return list end
 
 function M.for_path(path)
@@ -88,24 +96,34 @@ end
 
 function M.load()
   root = store.root_fn()
-  list = store.load(root).comments
+  load_from(root)
   return list
 end
 
+--- Saves the comments, keeping what other instances wrote in the meantime.
 function M.persist()
-  -- Do not persist the runtime field _extmark_id.
-  local clean = {}
-  for _, c in ipairs(list) do
-    local copy = {}
-    for k, v in pairs(c) do if k ~= "_extmark_id" then copy[k] = v end end
-    clean[#clean+1] = copy
-  end
-  local ok = store.save({ version = 1, comments = clean }, root or store.root_fn())
+  local target = root or store.root_fn()
+  local merged = merge.merge(synced, list, store.load(target).comments)
+  local received = not merge.same(list, merged)
+  local ok = store.save({ version = 1, comments = vim.tbl_map(merge.persistable, merged) }, target)
   if not ok then
     vim.notify_once("review.nvim: comments could not be saved (is the cwd inside a git repo?)",
       vim.log.levels.WARN)
+    return false
   end
-  return ok
+  list, synced = merged, merge.snapshot(merged)
+  if received then events.emit("comments:changed", {}) end
+  return true
+end
+
+--- Picks up what other instances saved, without writing.
+function M.refresh()
+  if not root then return end
+  local disk = store.load(root).comments
+  local merged = merge.merge(synced, list, disk)
+  local received = not merge.same(list, merged)
+  list, synced = merged, merge.snapshot(disk)
+  if received then events.emit("comments:changed", {}) end
 end
 
 --- Switches to the current cwd's repo if it is a different one (`:cd`): saves the
@@ -117,7 +135,7 @@ function M.switch_root()
   if new_root == root then return false end
   if root then M.persist() end
   root = new_root
-  list = store.load(root).comments
+  load_from(root)
   events.emit("comments:changed", {})
   return true
 end

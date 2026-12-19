@@ -1,14 +1,7 @@
 local reconcile = require("review.features.agent.reconcile")
+local clean = require("review.core.merge").persistable
 
 local M = {}
-
-local function clean(c)
-  local copy = {}
-  for k, v in pairs(c) do
-    if k ~= "_extmark_id" then copy[k] = v end
-  end
-  return copy
-end
 
 -- Limits on what the API accepts. What arrives over RPC is written by an agent
 -- that can make mistakes: a value of the wrong type got persisted and broke the
@@ -59,6 +52,20 @@ local function buf_for_path(core, relpath)
   return nil
 end
 
+--- Lines `first`..`last` of a repo file: from the open buffer if there is one, else from disk.
+local function file_lines(core, path, first, last)
+  local buf = buf_for_path(core, path)
+  if buf then return vim.api.nvim_buf_get_lines(buf, first - 1, last, false) end
+  local root = core.git.root()
+  local full = root and (root:gsub("/$", "") .. "/" .. path) or nil
+  -- Confined to the repo also after resolving symlinks.
+  local real, real_root = full and vim.uv.fs_realpath(full), root and vim.uv.fs_realpath(root)
+  if not (real and real_root and vim.startswith(real, real_root .. "/")) then return {} end
+  local ok, disk = pcall(vim.fn.readfile, real, "", last)
+  if not ok then return {} end
+  return vim.list_slice(disk, first, last)
+end
+
 function M.list(core, filter_json)
   local filter = decode_maybe(filter_json)
   if filter_json ~= nil and type(filter) ~= "table" then return "[]" end -- broken filter: nothing
@@ -99,23 +106,7 @@ function M.context(core, id)
   if not is_relpath(c.path) then return vim.json.encode({ comment = clean(c), lines = lines }) end
   local first = c.lnum
   local last = math.min(c.end_lnum or c.lnum, first + MAX_CONTEXT_LINES - 1)
-  -- We prefer the content of the open buffer; otherwise, disk.
-  local b = buf_for_path(core, c.path)
-  if b then
-    lines = vim.api.nvim_buf_get_lines(b, first - 1, last, false)
-  else
-    local root = core.git.root()
-    local full = root and (root:gsub("/$", "") .. "/" .. c.path) or nil
-    -- Confined to the repo also after resolving symlinks.
-    local real, real_root = full and vim.uv.fs_realpath(full), root and vim.uv.fs_realpath(root)
-    if real and real_root and vim.startswith(real, real_root .. "/") then
-      local ok, disk = pcall(vim.fn.readfile, real, "", last)
-      if ok then
-        for i = first, math.min(last, #disk) do lines[#lines + 1] = disk[i] end
-      end
-    end
-  end
-  return vim.json.encode({ comment = clean(c), lines = lines })
+  return vim.json.encode({ comment = clean(c), lines = file_lines(core, c.path, first, last) })
 end
 
 function M.add(core, json_or_table)
@@ -139,6 +130,8 @@ function M.add(core, json_or_table)
     file_level = file_level or nil,
     text = data.text,
     author = author,
+    -- What lets the comment follow its line when the file changes while it is closed.
+    anchor_text = (not file_level) and file_lines(core, data.path, data.lnum, data.lnum)[1] or nil,
   })
   core.state.persist()
   return c.id

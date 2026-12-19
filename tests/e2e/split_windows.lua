@@ -222,6 +222,23 @@ end
 ck(table.concat(seen, ",") == "inline,split,normal",
   "W20 <leader>rv cycles inline → split → normal (" .. table.concat(seen, ",") .. ")")
 
+-- ── Picking another base rebuilds the HEAD column ──
+local function head_text()
+  for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+    local b = vim.api.nvim_win_get_buf(w)
+    if vim.api.nvim_buf_get_name(b):find("^review://head/") then
+      return table.concat(vim.api.nvim_buf_get_lines(b, 0, -1, false), "|")
+    end
+  end
+end
+vim.cmd("only"); vim.cmd("buffer " .. mod); wait()
+views.set(core, "split"); wait()
+ck(head_text() == "mod v1 a|mod v1 b|mod v1 c", "W21 split over mod.ts shows HEAD (" .. tostring(head_text()) .. ")")
+core.git.set_base(os.getenv("REVIEW_E2E_C0")); core.events.emit("base:changed", {}); wait()
+ck(head_text() == "mod v0 a|mod v0 b", "W22 the HEAD column follows the new base (" .. tostring(head_text()) .. ")")
+pair("W22b still a single pair")
+core.git.set_base("HEAD"); core.events.emit("base:changed", {}); wait()
+
 views.set(core, "normal"); wait()
 single("W17 normal at the end")
 log("TOTAL fails=" .. fails)

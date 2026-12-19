@@ -112,7 +112,7 @@ function M.open(core, hist_n, filter)
       local mark = (o.ref == cur) and "● " or "  "
       local mm = o.merge and "⇄ " or ""
       local info = mm .. (o.info or "")
-      if #info > W - 15 then info = info:sub(1, W - 18) .. "…" end
+      info = require("review.core.text").truncate(info, W - 15)
       lines[i] = string.format("%s%-8s %s", mark, o.text, info)
     end
   end

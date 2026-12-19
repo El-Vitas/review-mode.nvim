@@ -94,6 +94,12 @@ function M.setup(core, opts)
   ensure_diff_hl()
   vim.api.nvim_create_autocmd("ColorScheme", { group = group, callback = ensure_diff_hl })
 
+  -- What is compared against may have changed: rebuild a split that shows the old content.
+  local function reapply()
+    split.discard_stale(core)
+    apply_current(core)
+  end
+
   -- Invalidate the inline HEAD cache when the file is reloaded, and RELEASE it when
   -- the buffer is closed/deleted (otherwise the cache grows with every opened file).
   vim.api.nvim_create_autocmd({ "BufReadPost", "BufDelete", "BufWipeout" }, {
@@ -108,7 +114,7 @@ function M.setup(core, opts)
     callback = function()
       inline.invalidate()
       require("review.features.views.scrollbar").invalidate()
-      vim.schedule(function() apply_current(core) end)
+      vim.schedule(reapply)
     end,
   })
 
@@ -191,7 +197,7 @@ function M.setup(core, opts)
   -- and re-render the current view with the new base.
   core.events.on("base:changed", function()
     inline.invalidate()
-    vim.schedule(function() apply_current(core) end)
+    vim.schedule(reapply)
   end)
 
   local commands = require("review.features.views.commands")
