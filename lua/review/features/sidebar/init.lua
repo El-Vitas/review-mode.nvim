@@ -2,6 +2,19 @@ local M = {}
 
 M._subscribed = false
 M._core = nil
+M._sidebar_position = nil
+M._last_kind = nil
+
+local function sidebar_position()
+  local pos = M._sidebar_position
+  if type(pos) == "function" then pos = pos() end
+  return pos or "right"
+end
+
+local function kind_of_source(source)
+  if source == "git_status" then return "changed" end
+  if source == "filesystem" then return "all" end
+end
 
 --- PURE helper: set of relpaths with ≥1 comment. Does not touch neo-tree, has no
 --- side effects. Reusable by anyone who wants to mark the tree.
@@ -113,6 +126,8 @@ function M.neotree_exec(exec)
   -- relative to the base but already committed showed up without a letter, while gitsigns,
   -- the statusline and the views marked it as new.
   local source = exec.source or "filesystem"
+  local kind = kind_of_source(source)
+  if kind then M._last_kind = kind end
   if source == "git_status" or source == "filesystem" then
     local ok_mgr, mgr = pcall(require, "neo-tree.sources.manager")
     if ok_mgr then sync_git_base(mgr.get_state(source)) end
@@ -134,7 +149,18 @@ function M.neotree_exec(exec)
       local ok_mgr, mgr = pcall(require, "neo-tree.sources.manager")
       local ok_r, renderer = pcall(require, "neo-tree.ui.renderer")
       if not (ok_mgr and ok_r) then return end
-      local st = mgr.get_state(focus_source)
+      local st
+      for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+        local b = vim.api.nvim_win_get_buf(w)
+        if vim.bo[b].filetype == "neo-tree" then
+          local ok_src, name = pcall(vim.api.nvim_buf_get_var, b, "neo_tree_source")
+          if ok_src and name == focus_source then
+            st = mgr.get_state_for_window(w)
+            break
+          end
+        end
+      end
+      st = st or mgr.get_state(focus_source)
       if not st then return end
       pcall(renderer.focus_node, st, focus_after)
       local resolved = vim.fn.resolve(focus_after)
@@ -152,7 +178,13 @@ local function open_sidebar(kind)
   -- tree was closed (M._refresh is skipped when the window is not open).
   if M._core then M._files_with_comments_cache = M.files_with_comments(M._core) end
   local source = kind == "all" and "filesystem" or "git_status"
-  if not M.neotree_exec({ source = source, action = "show", position = "right" }) then return end
+  local position = sidebar_position()
+  -- In narrow mode the tree shares the current window; close it first so the
+  -- alternate buffer stays the file to return to.
+  if position == "current" and neotree_window_open() then
+    pcall(vim.cmd, "Neotree close")
+  end
+  if not M.neotree_exec({ source = source, action = "show", position = position }) then return end
 
   -- Open with the folders CLOSED (by default neo-tree leaves them expanded and
   -- it is chaos). We collapse everything after rendering, using neo-tree's
@@ -161,7 +193,18 @@ local function open_sidebar(kind)
     local ok_mgr, mgr = pcall(require, "neo-tree.sources.manager")
     local ok_cmd, cmds = pcall(require, "neo-tree.sources.common.commands")
     if not (ok_mgr and ok_cmd) then return end
-    local st = mgr.get_state(source)
+    local st
+    for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+      local b = vim.api.nvim_win_get_buf(w)
+      if vim.bo[b].filetype == "neo-tree" then
+        local ok_src, name = pcall(vim.api.nvim_buf_get_var, b, "neo_tree_source")
+        if ok_src and name == source then
+          st = mgr.get_state_for_window(w)
+          break
+        end
+      end
+    end
+    st = st or mgr.get_state(source)
     if st and st.tree then pcall(cmds.close_all_nodes, st) end
   end)
 end
@@ -169,6 +212,7 @@ end
 function M.setup(core, opts)
   opts = opts or {}
   M._core = core
+  M._sidebar_position = opts.sidebar_position
 
   local ok = pcall(require, "neo-tree.command")
   if not ok then
@@ -212,8 +256,8 @@ function M.setup(core, opts)
     return nil
   end
   local function toggle()
-    local src = open_source()
-    local kind = (src == "git_status") and "all" or "changed" -- filesystem/closed → changed
+    local current_kind = kind_of_source(open_source()) or M._last_kind
+    local kind = (current_kind == "changed") and "all" or "changed"
     open_sidebar(kind)
     vim.notify("review.nvim: sidebar " .. (kind == "all" and "all files" or "changed files"), vim.log.levels.INFO)
   end
@@ -232,7 +276,7 @@ function M.setup(core, opts)
       -- Re-apply the base to whichever tree mode is in view (changed or all).
       local src = open_source()
       if src ~= "git_status" and src ~= "filesystem" then return end
-      M.neotree_exec({ source = src, action = "show", position = "right" })
+      M.neotree_exec({ source = src, action = "show", position = sidebar_position() })
     end)
     M._subscribed = true
   end

@@ -45,12 +45,30 @@ describe("features.export.commands", function()
   it(":ReviewYankAll copies all comments to the + register", function()
     commands.setup(core, {})
     state.add({ path = "a.ts", lnum = 1, text = "from a" })
-    state.add({ path = "b.ts", lnum = 1, text = "from b" })
+    state.add({ path = "b.ts", lnum = 2, text = "from b" })
 
     vim.cmd("ReviewYankAll")
     local reg = vim.fn.getreg("+")
     assert.is_truthy(reg:match("from a"))
     assert.is_truthy(reg:match("from b"))
+  end)
+
+  it(":ReviewYankAll also sends OSC 52 to the terminal client", function()
+    commands.setup(core, {})
+    state.add({ path = "a.ts", lnum = 1, text = "from a" })
+    state.add({ path = "b.ts", lnum = 2, text = "from b" })
+    local sent = {}
+    local orig = vim.api.nvim_ui_send
+    vim.api.nvim_ui_send = function(seq) sent[#sent + 1] = seq end
+    local ok, err = pcall(vim.cmd, "ReviewYankAll")
+    vim.api.nvim_ui_send = orig
+    assert.is_true(ok, err)
+    assert.is_true(#sent >= 1)
+    local encoded = sent[1]:match("\27%]52;c;([^\27]*)")
+    assert.is_truthy(encoded)
+    local decoded = vim.base64.decode(encoded)
+    assert.is_truthy(decoded:match("from a"))
+    assert.is_truthy(decoded:match("from b"))
   end)
 
   it(":ReviewYankFile with a buffer outside the repo does not break and leaves the register alone", function()

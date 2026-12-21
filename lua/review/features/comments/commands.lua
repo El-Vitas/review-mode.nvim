@@ -98,8 +98,17 @@ local function open_list(core, provider, title)
   local qbuf = vim.api.nvim_win_get_buf(qwin)
 
   local function update_winbar()
-    vim.wo[qwin].winbar = "%#Title# review.nvim %* ‹Enter› go · ‹d› delete · ‹x› resolve · ‹f› filter:"
-      .. ctx.filter .. " · ‹q› close"
+    local filter = ctx.filter
+    local full_visible = " review.nvim ‹Enter› go · ‹d› delete · ‹x› resolve · ‹f› filter:" .. filter .. " · ‹q› close"
+    local full = "%#Title# review.nvim %* ‹Enter› go · ‹d› delete · ‹x› resolve · ‹f› filter:" .. filter .. " · ‹q› close"
+    local compact = " " .. filter .. " · ⏎ · d del · x res · f filter · q close"
+    if vim.fn.strdisplaywidth(full_visible) <= vim.o.columns then
+      vim.wo[qwin].winbar = full
+    elseif vim.fn.strdisplaywidth(compact) <= vim.o.columns then
+      vim.wo[qwin].winbar = compact
+    else
+      vim.wo[qwin].winbar = " " .. filter .. " · d x f q"
+    end
   end
   update_winbar()
 

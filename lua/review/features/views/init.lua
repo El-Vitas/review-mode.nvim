@@ -9,6 +9,7 @@ local M = {}
 -- "leaving review". That is why review is always active and "normal" is the
 -- default view.
 M.mode = "normal"
+M.SPLIT_MIN_COLUMNS = 100
 
 local VALID_MODES = { normal = true, inline = true, split = true }
 local applying = false
@@ -81,6 +82,10 @@ end
 --- mode is invalid or already the current one.
 function M.set(core, mode)
   if not VALID_MODES[mode] then return end
+  if mode == "split" and vim.o.columns < M.SPLIT_MIN_COLUMNS then
+    vim.notify("review: split needs " .. M.SPLIT_MIN_COLUMNS .. " cols; using inline", vim.log.levels.INFO)
+    mode = "inline"
+  end
   if M.mode == mode then return end
   M.mode = mode
   apply_current(core)
@@ -187,8 +192,14 @@ function M.setup(core, opts)
   vim.api.nvim_create_autocmd({ "WinResized", "VimResized", "OptionSet" }, {
     group = group,
     callback = function(a)
-      if M.mode ~= "split" then return end
       if a.event == "OptionSet" and a.match ~= "wrap" then return end
+      if a.event == "VimResized" and M.mode == "split" and vim.o.columns < M.SPLIT_MIN_COLUMNS then
+        vim.schedule(function()
+          if M.mode == "split" and vim.o.columns < M.SPLIT_MIN_COLUMNS then M.set(core, "inline") end
+        end)
+        return
+      end
+      if M.mode ~= "split" then return end
       vim.schedule(function() pcall(split.repad) end)
     end,
   })

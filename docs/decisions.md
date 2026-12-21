@@ -392,3 +392,30 @@ on `TextChanged` (outside insert) it remains immediate.
 The inline view anchored the deleted lines above `new_start`, clamped to the
 last line: a deleted "d" at the end appeared before "c". Fix: below the
 last line. Tests: `tests/views/inline_spec.lua`.
+
+### B28 — Narrow phone layout
+The fixed widths did not fit a 52-column phone: the comment popup was 74 columns, the peek card
+72, the base picker 76 and the list winbars around 79; they were clipped. Split view left two
+columns of ~20 characters. The profile gutter was always installed and took 6 columns even for
+2-digit numbers. Notifications longer than the screen blocked with `Press ENTER`.
+
+- Sidebar: `opts.sidebar_position` can be a position or a function returning one. In narrow mode
+  the current window is used (`position = "current"`) and an existing tree is closed first so
+  switching changed/all keeps the file as the alternate buffer. Reveal finds the state by window.
+  The last kind is remembered: with the tree closed, `<leader>s` opens the opposite kind, so it
+  always changes mode and opens; `q` and `<leader>e` close it (config side).
+- Comments: popup and peek take at most `columns - 4` and fit the height; text wraps or is
+  shortened, titles/footers stay visible, badges use the window text width. The list winbar has
+  compact variants. Gutter is only installed on buffers with comments, and compact with them.
+- Base picker: width capped to `columns - 4`, short title/note on narrow, text truncated by char.
+- Views: split requires 100 columns; below that `set("split")` notifies and uses inline, cycle
+  skips split, and narrowing while split is active switches to inline.
+- Agent/base notifications shorten to the screen width.
+
+Tests: `tests/e2e/narrow.lua`, `tests/comments/mode_spec.lua`, `tests/views/init_spec.lua`.
+
+### B29 — Export also reaches the remote clipboard
+`:Rya` / `:Ryf` set the `+` register, which uses the host clipboard tool (`wl-copy`), so the
+comments never reached the phone. `yank` now also sends the same payload as an OSC 52 clipboard
+write through `vim.ui.clipboard.osc52`. Herdr forwards the sequence to the attached client and the
+phone app copies it to its clipboard. Tests: `tests/export/commands_spec.lua`.

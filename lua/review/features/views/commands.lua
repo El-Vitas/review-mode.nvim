@@ -2,7 +2,10 @@ local M = {}
 
 local ORDER = { "normal", "inline", "split" }
 
-local function next_mode(current)
+local function next_mode(current, min_split)
+  if vim.o.columns < min_split then
+    return current == "normal" and "inline" or "normal"
+  end
   for i, m in ipairs(ORDER) do
     if m == current then
       return ORDER[i % #ORDER + 1]
@@ -42,7 +45,7 @@ function M.setup(core, opts, views_mod)
 
   -- Cycle the global mode.
   vim.keymap.set("n", leader .. "v", function()
-    views_mod.set(core, next_mode(views_mod.mode))
+    views_mod.set(core, next_mode(views_mod.mode, views_mod.SPLIT_MIN_COLUMNS))
   end, { desc = "review: cycle view" })
 
   -- Direct views: <leader>rn normal · <leader>ri inline · <leader>rs split.
@@ -103,7 +106,8 @@ function M.setup(core, opts, views_mod)
     vim.cmd("copen")
     -- Same behavior as the comments list: q closes, Enter jumps and closes.
     local qbuf = vim.api.nvim_get_current_buf()
-    vim.wo.winbar = "%#Title# review.nvim %* changes · ‹Enter› go · ‹q› close"
+    local full = "%#Title# review.nvim %* changes · ‹Enter› go · ‹q› close"
+    vim.wo.winbar = vim.o.columns >= 50 and full or " changes · ⏎ go · q close"
     vim.keymap.set("n", "q", "<cmd>cclose<CR>", { buffer = qbuf, nowait = true, desc = "close" })
     vim.keymap.set("n", "<CR>", function()
       local idx = vim.fn.line(".")

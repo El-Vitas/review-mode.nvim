@@ -124,4 +124,32 @@ describe("comments.mode core", function()
     assert.is_true(#mode._peek_wins > 0)
     mode.close_peek_float()
   end)
+
+  it("peek card fits a narrow terminal", function()
+    local cols = vim.o.columns
+    vim.o.columns = 52
+    state.add({ path = "foo.ts", lnum = 2, text = string.rep("long comment text ", 10) })
+    vim.api.nvim_set_current_buf(bufnr)
+    vim.api.nvim_win_set_cursor(0, { 2, 0 })
+    mode.peek_here(core)
+    local win = mode._peek_wins[1]
+    assert.is_true(vim.api.nvim_win_is_valid(win))
+    assert.is_true(vim.api.nvim_win_get_config(win).width <= vim.o.columns)
+    mode.close_peek_float()
+    vim.o.columns = cols
+  end)
+
+  it("comment popup fits a narrow terminal", function()
+    local cols = vim.o.columns
+    vim.o.columns = 52
+    vim.api.nvim_set_current_buf(bufnr)
+    vim.api.nvim_win_set_cursor(0, { 3, 0 })
+    mode.add_here(core)
+    local cfg = vim.api.nvim_win_get_config(vim.api.nvim_get_current_win())
+    assert.is_true(cfg.width <= vim.o.columns)
+    assert.is_true(cfg.height <= vim.o.lines)
+    vim.cmd("stopinsert")
+    vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("q", true, false, true), "x", false)
+    vim.o.columns = cols
+  end)
 end)

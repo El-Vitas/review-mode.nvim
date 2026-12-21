@@ -22,13 +22,21 @@ local function agent_header()
   }, "\n")
 end
 
+local function copy_to_client(text)
+  local ok, osc = pcall(require, "vim.ui.clipboard.osc52")
+  if not ok then return end
+  pcall(osc.copy("+"), vim.split(text, "\n", { plain = true }))
+end
+
 local function yank(text)
   if not text or text == "" then
     vim.notify("review.nvim: no comments", vim.log.levels.INFO)
     return
   end
-  vim.fn.setreg("+", agent_header() .. text)
-  vim.notify("review.nvim: comments copied to the + register", vim.log.levels.INFO)
+  local payload = agent_header() .. text
+  vim.fn.setreg("+", payload)
+  copy_to_client(payload)
+  vim.notify("review.nvim: comments copied to the clipboard", vim.log.levels.INFO)
 end
 
 local function yank_file(core)
