@@ -7,6 +7,8 @@ local C1 = assert(os.getenv("REVIEW_E2E_C1"))
 -- The config's NeoTreeAutoClose autocmd closes nvim when only neo-tree is left;
 -- the test manipulates windows, so we disable it to avoid killing the driver.
 pcall(vim.api.nvim_del_augroup_by_name, "NeoTreeAutoClose")
+-- These cases cover the wide sidebar, not the narrow full-width layout.
+vim.o.columns, vim.o.lines = 140, 40
 
 local core   = require("review.core")
 local review = require("review")
@@ -134,6 +136,7 @@ vim.cmd("edit " .. vim.fn.fnameescape(abs("nested/deep/f.ts"))); vim.wait(200) -
 
 -- ── E. deterministic toggle ──
 set_base(C0); closeall()
+require("review.features.sidebar")._last_kind = nil
 press(" s"); ck(source() == "git_status", "E1 closed→changed(git_status) got " .. source())
 press(" s"); ck(source() == "filesystem", "E2 changed→all(filesystem) got " .. source())
 press(" s"); ck(source() == "git_status", "E3 all→changed(git_status) got " .. source())

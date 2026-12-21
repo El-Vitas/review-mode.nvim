@@ -3,6 +3,8 @@
 -- of the current branch itself = base..HEAD) and "history" (global, scrollable;
 -- `+` loads more). Merges are marked with ⇄. Each commit shows hash + name.
 -- On selection, the base is used in the views and gitsigns is synced.
+local text_util = require("review.core.text")
+
 local M = {}
 
 local ns = vim.api.nvim_create_namespace("review_base")
@@ -99,7 +101,7 @@ function M.open(core, hist_n, filter)
   hist_n = hist_n or HIST_STEP
   filter = filter or "branch"
   local options = build_options(core, hist_n, filter)
-  local W = 76
+  local W = math.max(28, math.min(76, vim.o.columns - 4))
   local cur = core.git.base_ref
 
   local lines = {}
@@ -107,12 +109,13 @@ function M.open(core, hist_n, filter)
     if o.header then
       lines[i] = "── " .. o.header .. " " .. string.rep("─", math.max(0, W - #o.header - 5))
     elseif o.note then
-      lines[i] = "  " .. o.note
+      local note = W < 60 and "no commits ahead — f: global history" or o.note
+      lines[i] = text_util.truncate("  " .. note, W)
     else
       local mark = (o.ref == cur) and "● " or "  "
       local mm = o.merge and "⇄ " or ""
       local info = mm .. (o.info or "")
-      info = require("review.core.text").truncate(info, W - 15)
+      info = text_util.truncate(info, W - 15)
       lines[i] = string.format("%s%-8s %s", mark, o.text, info)
     end
   end
@@ -131,7 +134,19 @@ function M.open(core, hist_n, filter)
   vim.bo[buf].modifiable = false
   vim.bo[buf].bufhidden = "wipe"
 
-  local h = math.min(#lines, math.max(10, math.floor(vim.o.lines * 0.6)))
+  local h = math.min(#lines, math.max(6, math.floor(vim.o.lines * 0.6)), math.max(6, vim.o.lines - 4))
+  local filter_label = filter == "branch" and "this branch" or "global"
+  local title
+  if W >= 72 then
+    title = string.format(
+      " Comparison base · [%s] · f filter · Enter select%s · q cancel ",
+      filter_label,
+      filter == "global" and " · + more" or ""
+    )
+  else
+    title = " Base: " .. (filter == "branch" and "branch" or "global")
+      .. (filter == "global" and " · + more" or "") .. " · f · Enter · q "
+  end
   local win = vim.api.nvim_open_win(buf, true, {
     relative = "editor",
     width = W,
@@ -140,11 +155,7 @@ function M.open(core, hist_n, filter)
     col = math.max(0, math.floor((vim.o.columns - W) / 2)),
     style = "minimal",
     border = "rounded",
-    title = string.format(
-      " Comparison base · [%s] · f filter · Enter select%s · q cancel ",
-      filter == "branch" and "this branch" or "global",
-      filter == "global" and " · + more" or ""
-    ),
+    title = title,
     title_pos = "center",
   })
   vim.wo[win].cursorline = true
@@ -178,7 +189,14 @@ function M.open(core, hist_n, filter)
     M.apply_gitsigns(o.ref)
     core.events.emit("base:changed", { ref = o.ref })
     local extra = (o.info ~= "" and o.text ~= o.info) and ("  (" .. o.info .. ")") or ""
-    vim.notify("review: comparison base → " .. o.text .. extra, vim.log.levels.INFO)
+    local msg = "review: comparison base → " .. o.text .. extra
+    if vim.fn.strdisplaywidth(msg) > vim.o.columns - 2 then
+      msg = "review: comparison base → " .. o.text
+    end
+    if vim.fn.strdisplaywidth(msg) > vim.o.columns - 2 then
+      msg = text_util.truncate(msg, math.max(10, vim.o.columns - 2))
+    end
+    vim.notify(msg, vim.log.levels.INFO)
   end
 
   local km = { buffer = buf, nowait = true, silent = true }

@@ -1,4 +1,5 @@
 local render = require("review.features.comments.render")
+local text_util = require("review.core.text")
 
 local M = {}
 
@@ -150,6 +151,10 @@ end
 local function open_popup(o)
   local Popup = require("nui.popup")
   local title = o.title or " Comment "
+  local width = math.max(20, math.min(74, vim.o.columns - 4))
+  local height = math.max(3, math.min(10, vim.o.lines - 6))
+  local hint = width >= 38 and " Esc then Enter to send · q to cancel "
+    or (width >= 28 and " Enter send · q cancel " or " Enter · q ")
   local popup = Popup({
     enter = true,
     focusable = true,
@@ -158,12 +163,12 @@ local function open_popup(o)
       text = {
         top = title,
         top_align = "left",
-        bottom = " Esc then Enter to send · q to cancel ",
+        bottom = hint,
         bottom_align = "right",
       },
     },
     position = "50%",
-    size = { width = 74, height = 10 },
+    size = { width = width, height = height },
     buf_options = { filetype = "markdown" },
   })
 
@@ -353,14 +358,14 @@ local PEEK_FW = 72      -- width of the panes
 local PEEK_PANE_MAX = 9 -- max height per pane before scrolling
 
 -- Lines (+ per-line highlight) of a pane from a list of messages.
-local function pane_content(msgs, empty_txt)
+local function pane_content(msgs, empty_txt, width)
   local ls, sp = {}, {}
   local function add(t, h) ls[#ls + 1] = t; sp[#sp + 1] = h end
   for i, m in ipairs(msgs) do
     local is_agent = m.author and m.author ~= "user"
     add(" " .. (is_agent and "🤖 " or "● ") .. (m.author or "user") .. "  ·  " .. short_time(m.created_at),
       is_agent and "ReviewPeekWhoAgent" or "ReviewPeekWho")
-    for _, tl in ipairs(wrap_text(m.text, PEEK_FW - 5)) do
+    for _, tl in ipairs(wrap_text(m.text, math.max(8, width - 5))) do
       add("   " .. tl, "ReviewPeekNormal")
     end
     if i < #msgs then add("", nil) end
@@ -405,12 +410,13 @@ local function open_peek_float(core, origin_buf, c)
 
   -- A SINGLE card: "user" section + divider + "claude" section. Robust
   -- (one well-positioned float, without stacking fragile windows).
+  local fw = math.max(24, math.min(PEEK_FW, vim.o.columns - 4))
   local ls, sp = {}, {}
   local function add(t, h) ls[#ls + 1] = t; sp[#sp + 1] = h end
-  local uls, usp = pane_content(mine, "(no user comment)")
+  local uls, usp = pane_content(mine, "(no user comment)", fw)
   for i = 1, #uls do add(uls[i], usp[i]) end
-  add(string.rep("─", PEEK_FW - 1), "ReviewPeekSep")
-  local tls, tsp = pane_content(theirs, "(no reply from claude yet)")
+  add(string.rep("─", fw - 1), "ReviewPeekSep")
+  local tls, tsp = pane_content(theirs, "(no reply from claude yet)", fw)
   for i = 1, #tls do add(tls[i], tsp[i]) end
 
   local buf = vim.api.nvim_create_buf(false, true)
@@ -425,21 +431,23 @@ local function open_peek_float(core, origin_buf, c)
   vim.bo[buf].bufhidden = "wipe"
 
   local total = #ls
-  local height = math.min(total, 16)
+  local height = math.min(total, math.max(5, math.min(16, vim.o.lines - 4)))
   -- CENTERED on the screen (like the comment-writing popup).
   local row = math.max(0, math.floor((vim.o.lines - height) / 2) - 1)
-  local col = math.max(0, math.floor((vim.o.columns - PEEK_FW) / 2))
+  local col = math.max(0, math.floor((vim.o.columns - fw) / 2))
+  local full_title = " 💬 " .. c.path .. "  ·  " .. range .. "  ·  " .. (c.resolved and "resolved" or "open") .. " "
+  local footer = fw >= 42 and " x resolve · d delete · e edit · q close " or " x res · d del · e edit · q "
   local win = vim.api.nvim_open_win(buf, true, {
     relative = "editor",
     row = row,
     col = col,
-    width = PEEK_FW,
+    width = fw,
     height = height,
     style = "minimal",
     border = "rounded",
-    title = " 💬 " .. c.path .. "  ·  " .. range .. "  ·  " .. (c.resolved and "resolved" or "open") .. " ",
+    title = text_util.truncate(full_title, math.max(12, fw - 3)),
     title_pos = "left",
-    footer = " x resolve · d delete · e edit · q close ",
+    footer = footer,
     footer_pos = "right",
   })
   vim.wo[win].winhighlight =
@@ -454,7 +462,7 @@ local function open_peek_float(core, origin_buf, c)
     local sbb = vim.api.nvim_create_buf(false, true)
     vim.bo[sbb].bufhidden = "wipe"
     local sbw = vim.api.nvim_open_win(sbb, false, {
-      relative = "win", win = win, anchor = "NW", row = 0, col = PEEK_FW - 1,
+      relative = "win", win = win, anchor = "NW", row = 0, col = fw - 1,
       width = 1, height = height, style = "minimal", focusable = false, zindex = 250,
     })
     vim.wo[sbw].winhighlight = "NormalFloat:ReviewPeekSep"

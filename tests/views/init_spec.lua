@@ -23,6 +23,7 @@ describe("views.set (global mode)", function()
   before_each(function()
     core = fake_core()
     views.mode = "normal"
+    vim.o.columns = 140
   end)
 
   it("normal by default", function()
@@ -61,5 +62,13 @@ describe("views.set (global mode)", function()
     views.set(core, "inline")
     views.set(core, "normal")
     assert.are.equal("normal", views.mode)
+  end)
+
+  it("split on a narrow terminal falls back to inline", function()
+    vim.o.columns = 52
+    views.set(core, "split")
+    assert.are.equal("inline", views.mode)
+    assert.are.same({ mode = "inline" }, core._emitted[#core._emitted].payload)
+    vim.o.columns = 140
   end)
 end)

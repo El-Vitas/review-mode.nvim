@@ -5,6 +5,15 @@ local M = {}
 -- Longest comment text shown in a badge; the rest is read in the peek card.
 local BADGE_CHARS = 99
 
+-- Badge text limit for the text area of the window showing `bufnr` (narrow phones).
+local function badge_chars(bufnr)
+  local winid = vim.fn.bufwinid(bufnr)
+  if winid == -1 then return BADGE_CHARS end
+  local info = vim.fn.getwininfo(winid)[1]
+  local text_width = vim.api.nvim_win_get_width(winid) - ((info and info.textoff) or 0)
+  return math.max(12, math.min(BADGE_CHARS, text_width - 12))
+end
+
 -- Global visibility of comments (shown/hidden toggle). When it is
 -- true, `render` clears and paints nothing.
 M.hidden = false
@@ -35,6 +44,7 @@ function M.render(core, bufnr)
   end
   table.sort(comments, function(a, b) return (a.lnum or 0) < (b.lnum or 0) end)
 
+  local badge_limit = badge_chars(bufnr)
   for idx, c in ipairs(comments) do
     local lnum = clamp(bufnr, c.lnum or 1)
     local end_lnum = clamp(bufnr, c.end_lnum or lnum)
@@ -44,7 +54,7 @@ function M.render(core, bufnr)
     -- Compact one-line badge (collapses line breaks). Short on purpose: the full
     -- text is read in the floating peek (<leader>rp), instead of dragging a long
     -- strip at the end of the line.
-    text = text_util.truncate((text:gsub("[\r\n]+", " ")), BADGE_CHARS)
+    text = text_util.truncate((text:gsub("[\r\n]+", " ")), badge_limit)
 
     local resolved = c.resolved
     local is_agent = c.author and c.author ~= "user"
@@ -132,11 +142,12 @@ function M.render_file_comments(core, bufnr, rel)
   if #files == 0 then return end
   table.sort(files, function(a, b) return (a.created_at or "") < (b.created_at or "") end)
 
+  local badge_limit = badge_chars(bufnr)
   local vlines = {
     { { "▏ ", "ReviewCommentBadgeEdge" }, { "⧉ file comments ", "ReviewCommentBadge" }, { "▕", "ReviewCommentBadgeEdge" } },
   }
   for _, c in ipairs(files) do
-    local text = text_util.truncate(((c.text or ""):gsub("[\r\n]+", " ")), BADGE_CHARS)
+    local text = text_util.truncate(((c.text or ""):gsub("[\r\n]+", " ")), badge_limit)
     local resolved = c.resolved
     local is_agent = c.author and c.author ~= "user"
     local badge_hl, edge_hl, icon

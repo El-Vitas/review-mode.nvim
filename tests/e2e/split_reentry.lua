@@ -4,6 +4,7 @@
 -- Env: REVIEW_E2E_DIR. Prints "SPLIT ok/FAIL ..." and a TOTAL.
 local R = assert(os.getenv("REVIEW_E2E_DIR"))
 pcall(vim.api.nvim_del_augroup_by_name, "NeoTreeAutoClose")
+vim.o.columns, vim.o.lines = 140, 40
 
 local views = require("review.features.views")
 local split = require("review.features.views.split")

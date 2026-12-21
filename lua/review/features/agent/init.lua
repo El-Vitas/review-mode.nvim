@@ -70,7 +70,9 @@ function M.setup(core, opts)
     _G.ReviewAgent = build_bridge(core) -- always (re)establish the RPC bridge
     if not was_on then
       vim.schedule(sync_all) -- hook watchers onto the files-with-comments
-      vim.notify("review: agent ON (RPC socket " .. tostring(vim.v.servername) .. ")", vim.log.levels.INFO)
+      local socket = tostring(vim.v.servername)
+      if vim.o.columns < 100 then socket = vim.fn.fnamemodify(socket, ":t") end
+      vim.notify("review: agent ON (RPC socket " .. socket .. ")", vim.log.levels.INFO)
     end
   end
 

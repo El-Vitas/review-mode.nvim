@@ -2,6 +2,7 @@
 -- that switching view cleans up BOTH panes no matter where the focus is.
 local R = assert(os.getenv("REVIEW_E2E_DIR"))
 pcall(vim.api.nvim_del_augroup_by_name, "NeoTreeAutoClose")
+vim.o.columns, vim.o.lines = 140, 40
 local _of = os.getenv("REVIEW_E2E_OUT")
 local fails = 0
 local function log(s) if _of then local fd = io.open(_of, "a"); if fd then fd:write(s, "\n"); fd:close() end end end

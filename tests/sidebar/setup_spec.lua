@@ -25,6 +25,7 @@ describe("sidebar.setup", function()
     state._reset()
     events._reset()          -- avoids subscribers leaking between tests (otherwise the count gives a false positive)
     sidebar._subscribed = false
+    sidebar._last_kind = nil
   end)
 
   it("does not blow up when neo-tree is not installed", function()

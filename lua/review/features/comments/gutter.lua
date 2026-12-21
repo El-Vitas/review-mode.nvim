@@ -119,7 +119,9 @@ function M.render()
     end
   end
 
-  return "%C%s" .. brackets .. " %=" .. numcol .. " "
+  local folds = vim.wo[win].foldcolumn ~= "0" and "%C" or ""
+  local gap = brackets ~= "" and " " or ""
+  return folds .. "%s" .. brackets .. gap .. "%=" .. numcol .. " "
 end
 
 _G.ReviewStatusCol = M.render
@@ -140,35 +142,36 @@ local function disable(win)
   end
 end
 
+local function has_comments(buf)
+  if not M._core then return false end
+  local ok, rel = pcall(M._core.git.rel_path, buf)
+  if not (ok and rel) then return false end
+  return #M._core.state.for_path(rel) > 0
+end
+
+local function update_win(win, buf)
+  if vim.api.nvim_win_is_valid(win) and vim.bo[buf].buftype == "" and has_comments(buf) then
+    pcall(enable, win)
+    return
+  end
+  pcall(disable, win)
+  -- Splits inherit window-locals: if a special or comment-free window ended up
+  -- with OUR statuscolumn, clear it so we do not run our function there.
+  if vim.api.nvim_win_is_valid(win) and vim.wo[win].statuscolumn == OURS then
+    vim.wo[win].statuscolumn = ""
+  end
+end
+
 function M.setup(core)
   M._core = core
 
   local grp = vim.api.nvim_create_augroup("ReviewGutter", { clear = true })
-  -- Enables our own gutter ONLY in windows with normal repo files.
-  -- Special buffers (neo-tree, terminal, quickfix, prompts…) are ignored
-  -- entirely: their statuscolumn is not touched and git is not run, so as not to
-  -- interfere with those plugins (e.g. the neo-tree toggle).
+  -- Enables our own gutter ONLY in windows with normal repo files that have
+  -- comments. Without comments the default gutter stays narrower and cheaper.
   vim.api.nvim_create_autocmd({ "BufWinEnter", "WinEnter" }, {
     group = grp,
     callback = function(a)
-      local buf = a.buf
-      local win = vim.api.nvim_get_current_win()
-      local isfile = false
-      if vim.bo[buf].buftype == "" then -- only real files (not neo-tree/term/qf)
-        local ok, rel = pcall(core.git.rel_path, buf)
-        isfile = ok and rel ~= nil
-      end
-      if isfile then
-        pcall(enable, win)
-      else
-        pcall(disable, win)
-        -- Splits inherit window-locals: if this special window (neo-tree,
-        -- etc.) ended up with OUR statuscolumn inherited, clear it so we do not
-        -- run our function there or interfere with that plugin.
-        if vim.api.nvim_win_is_valid(win) and vim.wo[win].statuscolumn == OURS then
-          vim.wo[win].statuscolumn = ""
-        end
-      end
+      update_win(vim.api.nvim_get_current_win(), a.buf)
     end,
   })
 
@@ -191,6 +194,11 @@ function M.setup(core)
     core.events.on("comments:changed", function()
       M._gen = M._gen + 1
       M._cache = {}
+      for _, w in ipairs(vim.api.nvim_list_wins()) do
+        if vim.api.nvim_win_is_valid(w) then
+          update_win(w, vim.api.nvim_win_get_buf(w))
+        end
+      end
       vim.schedule(function() pcall(vim.cmd, "redrawstatus!") end)
     end)
   end

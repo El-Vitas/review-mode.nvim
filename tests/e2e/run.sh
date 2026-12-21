@@ -8,7 +8,7 @@ set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 INIT="${REVIEW_E2E_INIT:-$HOME/.config/nvim/init.lua}"
 SCRIPTS=("$@")
-[ ${#SCRIPTS[@]} -eq 0 ] && SCRIPTS=(driver.lua split_reentry.lua split_hard.lua split_windows.lua split_markdown.lua folder_click.lua)
+[ ${#SCRIPTS[@]} -eq 0 ] && SCRIPTS=(driver.lua split_reentry.lua split_hard.lua split_windows.lua split_markdown.lua folder_click.lua narrow.lua)
 # These commit their own test files into the fixture: HEAD changes.
 COMMITS_IN_FIXTURE=" split_hard.lua split_markdown.lua "
 
